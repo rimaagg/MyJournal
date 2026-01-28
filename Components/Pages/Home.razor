@@ -1,0 +1,166 @@
+﻿@page "/"
+@using MyJournal.Models
+@using MyJournal.Services
+@inject JournalService JournalService
+@inject IJSRuntime JS
+
+<div class="container-fluid py-4 px-4">
+
+    @* --- THEME TOGGLE BUTTON --- *@
+    <div class="d-flex justify-content-end mb-3">
+        <button class="btn @(currentTheme == "dark" ? "btn-outline-light" : "btn-outline-dark") rounded-pill px-4 shadow-sm"
+                @onclick="ToggleTheme">
+            @(currentTheme == "dark" ? "☀️ Light Mode" : "🌙 Dark Mode")
+        </button>
+    </div>
+
+    @* --- Header Section --- *@
+    <div class="mb-5 ms-1">
+        <h2 class="fw-bold">Journal Your Journey</h2>
+        <p class="opacity-75">Turn your thoughts into words…</p>
+    </div>
+
+    @* --- Analytics Cards --- *@
+    <div class="row g-4 mb-5">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white text-dark") border-top border-primary border-4 h-100">
+                <small class="text-uppercase fw-bold opacity-50" style="font-size: 0.75rem; letter-spacing: 1px;">Word Count</small>
+                <h2 class="fw-bold mt-2 mb-0">@totalWords</h2>
+                <div class="mt-2 small text-primary">Total words written</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-4 h-100 text-white" style="background: linear-gradient(135deg, #FF8C00 0%, #FF4500 100%);">
+                <small class="text-uppercase fw-bold opacity-75" style="font-size: 0.75rem; letter-spacing: 1px;">Writing Streak</small>
+                <h2 class="fw-bold mt-2 mb-0">@currentStreak Days</h2>
+                <div class="mt-2 small opacity-75">Consistency is key! 🔥</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white text-dark") border-top border-success border-4 h-100">
+                <small class="text-uppercase fw-bold opacity-50" style="font-size: 0.75rem; letter-spacing: 1px;">Frequent Mood</small>
+                <h2 class="fw-bold mt-2 mb-0">@topMood</h2>
+                <div class="mt-2 small text-success">Most felt emotion</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-dark text-white h-100">
+                <small class="text-uppercase fw-bold text-white-50" style="font-size: 0.75rem; letter-spacing: 1px;">Top Tag</small>
+                <h2 class="fw-bold mt-2 mb-0">#@topTag</h2>
+                <div class="mt-2 small text-white-50">Main focus area</div>
+            </div>
+        </div>
+    </div>
+
+    @* --- Insights & Charts --- *@
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 p-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white text-dark") h-100">
+                <h5 class="fw-bold mb-4">Mood Distribution 📊</h5>
+                <div style="height: 300px; position: relative;">
+                    @if (totalEntries > 0)
+                    {
+                        <canvas id="moodChart"></canvas>
+                    }
+                    else
+                    {
+                        <div class="d-flex align-items-center justify-content-center h-100 bg-light rounded-3 border">
+                            <p class="text-muted">Write your first journal to see analysis!</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 p-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white text-dark") h-100">
+                <h5 class="fw-bold mb-4">Tag Insights & Trends</h5>
+                <div class="mt-2">
+                    @if (tagCounts.Any())
+                    {
+                        @foreach (var tag in tagCounts.OrderByDescending(x => x.Value).Take(5))
+                        {
+                            <div class="mb-4">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small">#@tag.Key</span>
+                                    <span class="small opacity-50">@tag.Value Entries</span>
+                                </div>
+                                <div class="progress" style="height: 6px; background-color: rgba(0,0,0,0.1);">
+                                    <div class="progress-bar bg-primary" style="width: @GetTagPercentage(tag.Value)%"></div>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <div class="mt-auto p-3 rounded-3" style="background-color: rgba(0,123,255,0.1); border-left: 4px solid #007bff;">
+                    <p class="small mb-0">
+                        <strong>Insight:</strong>
+                        You have written about <b>#@topTag</b> the most. Keeping track of these trends helps improve your focus and clarity!
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public string currentTheme { get; set; } = "light";
+
+    [CascadingParameter] public Action? ToggleThemeAction { get; set; }
+
+    private int totalEntries = 0;
+    private int currentStreak = 0;
+    private int totalWords = 0;
+    private string topMood = "N/A";
+    private string topTag = "None";
+    private Dictionary<string, int> tagCounts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var allEntries = await JournalService.GetEntriesAsync();
+        if (allEntries != null && allEntries.Any())
+        {
+            totalEntries = allEntries.Count;
+            totalWords = allEntries.Sum(e => string.IsNullOrWhiteSpace(e.Content) ? 0 : e.Content.Split(new[] { ' ', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length);
+            topMood = allEntries.GroupBy(x => x.PrimaryMood).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? "N/A";
+            tagCounts = allEntries.Where(x => !string.IsNullOrEmpty(x.Tags)).GroupBy(x => x.Tags).ToDictionary(g => g.Key, g => g.Count());
+            topTag = tagCounts.OrderByDescending(x => x.Value).Select(x => x.Key).FirstOrDefault() ?? "None";
+        }
+
+        var stats = await JournalService.GetStreakStatsAsync();
+        currentStreak = stats.Current;
+    }
+
+    private double GetTagPercentage(int count) => totalEntries == 0 ? 0 : (double)count * 100 / totalEntries;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && totalEntries > 0)
+        {
+            await Task.Delay(500);
+            await RenderChart();
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        // Calculate what the new theme will be
+        var nextTheme = (currentTheme == "light") ? "dark" : "light";
+
+        await JS.InvokeVoidAsync("localStorage.setItem", "user-theme", nextTheme);
+
+        ToggleThemeAction?.Invoke();
+    }
+
+    private async Task RenderChart()
+    {
+        try
+        {
+            var allEntries = await JournalService.GetEntriesAsync();
+            var data = allEntries.GroupBy(x => x.PrimaryMood).Select(g => new { M = g.Key, C = g.Count() }).ToList();
+            await JS.InvokeVoidAsync("setupMoodChart", data.Select(x => x.M).ToArray(), data.Select(x => x.C).ToArray());
+        }
+        catch { }
+    }
+}

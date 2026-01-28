@@ -1,0 +1,303 @@
+﻿@page "/entry"
+@using MyJournal.Models
+@using MyJournal.Services
+@inject JournalService JournalService
+@inject IJSRuntime JSRuntime
+
+<div class="container-fluid py-4 min-vh-100">
+    <div class="row justify-content-center">
+        @* --- SIDEBAR --- *@
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm p-4 mb-4 rounded-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white text-dark")">
+                <h5 class="fw-bold mb-3 @(currentTheme == "dark" ? "text-white" : "text-primary")">Habit Tracker</h5>
+
+                <div class="d-flex align-items-center mb-3 p-3 @(currentTheme == "dark" ? "bg-dark border border-secondary" : "bg-warning bg-opacity-10") rounded-3 shadow-sm">
+                    <span class="fs-2 me-3">🔥</span>
+                    <div>
+                        <h4 class="m-0 fw-bold text-warning">@currentStreak</h4>
+                        <small class="@(currentTheme == "dark" ? "text-white-50" : "text-muted")">Day Streak</small>
+                    </div>
+                </div>
+
+                <hr class="@(currentTheme == "dark" ? "border-light opacity-25" : "")" />
+
+                <h6 class="fw-bold small mb-2 @(currentTheme == "dark" ? "text-white" : "text-secondary")">📄 Export Journal (PDF)</h6>
+                <div class="d-flex flex-column gap-2 mb-3">
+                    <label class="small @(currentTheme == "dark" ? "text-white-50" : "text-muted")">Start Date</label>
+                    <input type="date" style="color-scheme: @(currentTheme == "dark" ? "dark" : "light");"
+                           class="form-control form-control-sm @(currentTheme == "dark" ? "bg-dark text-white border-secondary" : "bg-light")" @bind="exportStartDate" />
+
+                    <label class="small @(currentTheme == "dark" ? "text-white-50" : "text-muted")">End Date</label>
+                    <input type="date" style="color-scheme: @(currentTheme == "dark" ? "dark" : "light");"
+                           class="form-control form-control-sm @(currentTheme == "dark" ? "bg-dark text-white border-secondary" : "bg-light")" @bind="exportEndDate" />
+
+                    <button class="btn btn-dark btn-sm fw-bold mt-2 shadow-sm" @onclick="HandleExport">Export Range</button>
+                </div>
+
+                <hr class="@(currentTheme == "dark" ? "border-light opacity-25" : "")" />
+
+                <h6 class="fw-bold small mb-2 @(currentTheme == "dark" ? "text-white" : "text-secondary")">📅 Calendar Jump</h6>
+                <input type="date" style="color-scheme: @(currentTheme == "dark" ? "dark" : "light");"
+                       class="form-control form-control-sm @(currentTheme == "dark" ? "bg-dark text-white border-secondary" : "bg-light")" />
+            </div>
+
+            <div class="card border-0 shadow-sm p-3 mb-4 rounded-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white")">
+                <h6 class="fw-bold mb-3">Mood Distribution</h6>
+                <div style="height: 180px;"><canvas id="moodChart"></canvas></div>
+            </div>
+        </div>
+
+        @* --- MAIN CONTENT of the home page--- *@
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm p-4 mb-4 rounded-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white")">
+                <h2 class="fw-bold text-center mb-4 @(currentTheme == "dark" ? "text-white" : "text-primary")">Journal Your Journey</h2>
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger border-0 shadow-sm mb-3 rounded-3">
+                        ⚠️ @errorMessage
+                    </div>
+                }
+
+                <input @bind="entryModel.Title" class="form-control form-control-lg border-0 mb-3 fw-bold @(currentTheme == "dark" ? "bg-dark text-white" : "bg-light")" placeholder="Entry Title..." />
+
+                <div id="editor-container" style="height: 300px; border-radius: 12px; @(currentTheme == "dark" ? "background-color: #1e1e1e; color: white;" : "background-color: #f8f9fa;")"></div>
+
+                <div class="row g-3 mb-4 mt-2">
+                    <div class="col-md-4">
+                        <label class="small text-muted fw-bold">Primary Mood *</label>
+                        <select @bind="entryModel.PrimaryMood" class="form-select border-0 @(currentTheme == "dark" ? "bg-dark text-white" : "bg-light")">
+                            <option value="">-- Main Mood --</option>
+                            <option>Happy 😊</option>
+                            <option>Excited 🤩</option>
+                            <option>Relaxed 😌</option>
+                            <option>Grateful 🙏</option>
+                            <option>Calm 😌</option>
+                            <option>Thoughtful 🤔</option>
+                            <option>Sad 😢</option>
+                            <option>Angry 😡</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-8">
+                        <label class="small text-muted fw-bold">Secondary Moods</label>
+                        <div class="d-flex gap-2">
+                            <select @bind="entryModel.SecondaryMood1" class="form-select border-0 @(currentTheme == "dark" ? "bg-dark text-white" : "bg-light")">
+                                <option value="">None</option>
+                                <option>Nostalgic 🎞️</option>
+                                <option>Tired 😴</option>
+                                <option>Proud 🎖️</option>
+                            </select>
+                            <select @bind="entryModel.SecondaryMood2" class="form-select border-0 @(currentTheme == "dark" ? "bg-dark text-white" : "bg-light")">
+                                <option value="">None</option>
+                                <option>Frustrated 😤</option>
+                                <option>Peaceful ☮️</option>
+                                <option>Guilty 😔</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="small fw-bold mb-1">Category / Tag *</label>
+                    <select @bind="entryModel.Tags" class="form-select border-0 @(currentTheme == "dark" ? "bg-dark text-white" : "bg-light")">
+                        <option value="">-- Select Tag --</option>
+                        <option>Work 💼</option>
+                        <option>Studies 📚</option>
+                        <option>Health 🍏</option>
+                        <option>Personal Growth 🌱</option>
+                        <option>Travel ✈️</option>
+                        <option>Family 👨‍👩‍👧‍👦</option>
+                        <option>Friends 🫂</option>
+                        <option>Emotions 💭</option>
+                        <option>Gratitude 🙏</option>
+                        <option>Stress 😣</option>
+                        <option>Self-Care 🛀</option>
+                        <option>Memories 📸</option>
+                        <option>Goals 🎯</option>
+                        <option>Motivation 🔥</option>
+                        <option>Reflection 🪞</option>
+                        <option>Spiritual 🌸</option>
+                        <option>College 🎓</option>
+                        <option>Daily Life ☀️</option>
+
+                    </select>
+                </div>
+
+                <button class="btn btn-primary w-100 py-3 fw-bold rounded-3 shadow" @onclick="HandleSave">
+                    💾 @(entryModel.Id == 0 ? "Save Journal Entry" : "Update Entry")
+                </button>
+            </div>
+
+            @* Search/Load entries section *@
+            <div class="input-group mb-4 shadow-sm rounded-3 overflow-hidden">
+                <span class="input-group-text border-0 @(currentTheme == "dark" ? "bg-dark text-white" : "bg-white text-muted")">🔍</span>
+                <input @bind="searchTerm" @bind:event="oninput" @onkeyup="LoadEntries"
+                       class="form-control border-0 p-3 @(currentTheme == "dark" ? "bg-dark text-white" : "bg-white")"
+                       placeholder="Search your thoughts..." />
+            </div>
+
+            @* History List *@
+            @if (journalList != null && journalList.Any())
+            {
+                @foreach (var entry in journalList)
+                {
+                    <div class="card border-0 shadow-sm mb-3 rounded-4 p-4 @(currentTheme == "dark" ? "bg-secondary text-white" : "bg-white text-dark") border-start border-primary border-5">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h5 class="fw-bold mb-1">@entry.Title</h5>
+                                <div class="mb-2">
+                                    <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary me-1">@entry.PrimaryMood</span>
+                                    <span class="badge rounded-pill bg-info bg-opacity-10 text-info">#@entry.Tags</span>
+                                </div>
+                            </div>
+                            <div class="d-flex">
+                                <button class="btn btn-light btn-sm rounded-circle text-primary me-2 shadow-sm" @onclick="() => HandleEdit(entry)">✏️</button>
+                                <button class="btn btn-light btn-sm rounded-circle text-danger shadow-sm" @onclick="() => HandleDelete(entry)">🗑️</button>
+                            </div>
+                        </div>
+                        <small class="opacity-75">📅 @entry.CreatedAt.ToString("MMM dd, yyyy HH:mm")</small>
+                        <div class="mt-3 text-break @(currentTheme == "dark" ? "text-white-50" : "text-secondary")">
+                            @((MarkupString)entry.Content)
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="text-center py-5 opacity-50 @(currentTheme == "dark" ? "text-white" : "text-muted")">
+                    <h5>No entries found.</h5>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<style>
+    .theme-dark .ql-toolbar {
+        background-color: #333 !important;
+        border-color: #444 !important;
+    }
+
+    .theme-dark .ql-container {
+        background-color: #1e1e1e !important;
+        border-color: #444 !important;
+    }
+
+    .theme-dark .ql-editor {
+        color: white !important;
+    }
+
+    .theme-dark .ql-stroke {
+        stroke: white !important;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+        filter: @(currentTheme == "dark" ? "invert(1)" : "none");
+    }
+</style>
+
+@code {
+    [CascadingParameter] public string currentTheme { get; set; } = "light";
+    private List<JournalEntry> journalList = new();
+    private JournalEntry entryModel = new();
+    private string errorMessage = "";
+    private int currentStreak = 0;
+    private string searchTerm = "";
+    private DateTime exportStartDate = DateTime.Today.AddDays(-7);
+    private DateTime exportEndDate = DateTime.Today;
+
+    protected override async Task OnInitializedAsync() => await LoadEntries();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("QuillFunctions.createQuill", "editor-container");
+            await UpdateChart();
+        }
+    }
+
+    private async Task LoadEntries()
+    {
+        journalList = await JournalService.GetEntriesAsync(searchTerm);
+        var stats = await JournalService.GetStreakStatsAsync();
+        currentStreak = stats.Current;
+        await UpdateChart();
+    }
+
+    private async Task UpdateChart()
+    {
+        if (journalList != null && journalList.Any())
+        {
+            var data = journalList.GroupBy(e => e.PrimaryMood).Select(g => new { M = g.Key, C = g.Count() }).ToList();
+            await JSRuntime.InvokeVoidAsync("window.setupMoodChart", data.Select(x => x.M).ToArray(), data.Select(x => x.C).ToArray());
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        try
+        {
+            errorMessage = "";
+            entryModel.Content = await JSRuntime.InvokeAsync<string>("QuillFunctions.getQuillContent");
+
+            if (string.IsNullOrWhiteSpace(entryModel.Title) || string.IsNullOrWhiteSpace(entryModel.Content) ||
+                string.IsNullOrWhiteSpace(entryModel.PrimaryMood) || string.IsNullOrWhiteSpace(entryModel.Tags))
+            {
+                errorMessage = "Please fill all required fields (Title, Content, Mood, and Tag).";
+                return;
+            }
+
+            // Check if new entry or not
+            if (entryModel.Id == 0)
+            {
+                var todayEntries = await JournalService.GetEntriesAsync("");
+                if (todayEntries.Any(e => e.CreatedAt.Date == DateTime.Today))
+                {
+                    errorMessage = "Only one entry is allowed per day! You have already submitted your entry for today.";
+                    await JSRuntime.InvokeVoidAsync("alert", errorMessage);
+                    return;
+                }
+                entryModel.CreatedAt = DateTime.Now; 
+            }
+
+            if (await JournalService.SaveEntryAsync(entryModel))
+            {
+                entryModel = new JournalEntry();
+                await JSRuntime.InvokeVoidAsync("QuillFunctions.setQuillContent", "editor-container", "");
+                await LoadEntries();
+            }
+        }
+        catch (Exception ex) { errorMessage = "Error: " + ex.Message; }
+    }
+
+    private async Task HandleEdit(JournalEntry entry)
+    {
+        errorMessage = "";
+        entryModel = new JournalEntry
+        {
+            Id = entry.Id,
+            Title = entry.Title,
+            Content = entry.Content,
+            PrimaryMood = entry.PrimaryMood,
+            SecondaryMood1 = entry.SecondaryMood1,
+            SecondaryMood2 = entry.SecondaryMood2,
+            Tags = entry.Tags,
+            CreatedAt = entry.CreatedAt
+        };
+        await JSRuntime.InvokeVoidAsync("QuillFunctions.setQuillContent", "editor-container", entry.Content);
+        await JSRuntime.InvokeVoidAsync("window.scrollTo", 0, 0);
+    }
+
+    private async Task HandleDelete(JournalEntry entry)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Delete this thought?"))
+        {
+            await JournalService.DeleteEntryAsync(entry);
+            await LoadEntries();
+        }
+    }
+
+    private async Task HandleExport() => await JSRuntime.InvokeVoidAsync("window.print");
+}

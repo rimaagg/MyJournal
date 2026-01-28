@@ -1,0 +1,65 @@
+﻿@page "/privacy"
+@inject IJSRuntime JS
+
+<div class="container py-5">
+    <div class="card shadow-sm border-0 rounded-4 p-4 mx-auto" style="max-width: 500px;">
+        <h3 class="fw-bold mb-3">Privacy & Security 🔒</h3>
+        <p class="text-muted">Set a PIN to protect your journal entries from prying eyes.</p>
+
+        <hr />
+
+        <div class="mb-4">
+            <label class="form-label fw-bold">@(hasPin ? "Change PIN" : "Set New PIN")</label>
+            <input type="password" @bind="newPin" class="form-control form-control-lg mb-2" placeholder="Enter 4-digit PIN" maxlength="4" />
+            <small class="text-muted">PIN must be 4 digits.</small>
+        </div>
+
+        <div class="d-grid gap-2">
+            <button class="btn btn-primary btn-lg rounded-pill" @onclick="SavePin">Save PIN</button>
+            @if (hasPin)
+            {
+                <button class="btn btn-outline-danger rounded-pill" @onclick="RemovePin">Disable PIN Protection</button>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="alert alert-info mt-3 py-2 small">@message</div>
+        }
+    </div>
+</div>
+
+@code {
+    private string? newPin;
+    private string? message;
+    private bool hasPin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // checks whether the pin has been set or not
+        var savedPin = await JS.InvokeAsync<string>("localStorage.getItem", "app_pin");
+        hasPin = !string.IsNullOrEmpty(savedPin);
+    }
+
+    private async Task SavePin()
+    {
+        if (!string.IsNullOrEmpty(newPin) && newPin.Length == 4)
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", "app_pin", newPin);
+            message = "✅ PIN saved successfully!";
+            hasPin = true;
+            newPin = "";
+        }
+        else
+        {
+            message = "❌ Please enter a valid 4-digit PIN.";
+        }
+    }
+
+    private async Task RemovePin()
+    {
+        await JS.InvokeVoidAsync("localStorage.removeItem", "app_pin");
+        message = "🔓 PIN Protection disabled.";
+        hasPin = false;
+    }
+}

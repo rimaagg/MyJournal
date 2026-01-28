@@ -1,0 +1,118 @@
+﻿@inherits LayoutComponentBase
+@inject IJSRuntime JS
+
+<div class="page-wrapper @(currentTheme == "dark" ? "theme-dark" : "theme-light")">
+    @if (isLocked)
+    {
+        @* PIN Entry *@
+        
+        <div class="auth-overlay">
+            <div class="pin-card shadow p-5 text-center">
+                <h1 class="mb-4">🔒</h1>
+                <h4 class="mb-3">Journal Locked</h4>
+                <input type="password" @bind="inputPin" class="form-control mb-3 text-center" placeholder="Enter PIN" />
+                <button class="btn btn-dark w-100 rounded-pill" @onclick="Unlock">Unlock</button>
+                @if (error)
+                {
+                    <p class="text-danger mt-2">Wrong PIN!</p>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="sidebar">
+            <NavMenu />
+        </div>
+
+        <main class="main-content">
+            <article class="content">
+                <CascadingValue Value="currentTheme">
+                    <CascadingValue Value="ToggleThemeAction">
+                        @Body
+                    </CascadingValue>
+                </CascadingValue>
+            </article>
+        </main>
+    }
+</div>
+
+<style>
+    .theme-light {
+        --app-bg: #fcfcfc;
+        --app-text: #212529;
+        --card-bg: #ffffff;
+    }
+
+    .theme-dark {
+        --app-bg: #121212;
+        --app-text: #ffffff;
+        --card-bg: #1e1e1e;
+    }
+
+    .page-wrapper {
+        display: flex;
+        min-height: 100vh;
+        background-color: var(--app-bg);
+        color: var(--app-text);
+        transition: 0.3s ease;
+    }
+
+    .main-content {
+        flex: 1;
+        background-color: var(--app-bg);
+    }
+
+    .auth-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100vh;
+        background: var(--app-bg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2000;
+    }
+
+    .pin-card {
+        background: var(--card-bg);
+        color: var(--app-text);
+        border-radius: 20px;
+        width: 320px;
+    }
+</style>
+
+@code {
+    private string? currentTheme = "light";
+    private bool isLocked = false;
+    private string? inputPin;
+    private bool error = false;
+
+    private Action ToggleThemeAction => () =>
+    {
+        currentTheme = (currentTheme == "light") ? "dark" : "light";
+        StateHasChanged();
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var savedTheme = await JS.InvokeAsync<string?>("localStorage.getItem", "user-theme");
+            if (!string.IsNullOrEmpty(savedTheme)) currentTheme = savedTheme;
+
+            var savedPin = await JS.InvokeAsync<string?>("localStorage.getItem", "app_pin");
+            isLocked = !string.IsNullOrEmpty(savedPin);
+            StateHasChanged();
+        }
+    }
+
+    private async Task Unlock()
+    {
+        var savedPin = await JS.InvokeAsync<string?>("localStorage.getItem", "app_pin");
+        if (inputPin == savedPin) { isLocked = false; error = false; }
+        else { error = true; }
+    }
+}
